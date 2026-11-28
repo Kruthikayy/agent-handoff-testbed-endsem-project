@@ -1,5 +1,6 @@
 # Agent Handoff Testbed
-
+##Demo
+https://github.com/user-attachments/assets/bdab84c5-6731-4b3c-a40e-1571d6e9639f
 A live LLM agent that files an expense report on a controlled website and asks a person
 for help at planted moments. The way it asks (information type, timing, modality) is
 configurable, so different handoff designs can be compared. Built for the ISE 298 project
@@ -120,7 +121,3 @@ app/static/        participant UI
 tools/             reliability test, schedule generator, analysis, sample size
 ```
 
-## Before running other people
-
-Running anyone other than yourself and recording their data is human-subjects research.
-Confirm IRB coverage with Dr. Huang first.
