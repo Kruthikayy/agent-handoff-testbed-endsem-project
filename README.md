@@ -1,10 +1,16 @@
 # Agent Handoff Testbed
-## Demo
-https://github.com/user-attachments/assets/bdab84c5-6731-4b3c-a40e-1571d6e9639f
+
 A live LLM agent that files an expense report on a controlled website and asks a person
 for help at planted moments. The way it asks (information type, timing, modality) is
 configurable, so different handoff designs can be compared. Built for the ISE 298 project
-"Designing Handoff Requests for AI Agents" (SJSU, advisor Dr. Gaojian Huang).
+"Designing Handoff Requests for AI Agents" (San José State University, advisor Dr. Gaojian Huang).
+
+## Demo
+
+https://github.com/user-attachments/assets/bdab84c5-6731-4b3c-a40e-1571d6e9639f
+
+The recording shows one full session with banner handoff requests (explain-type, immediate
+timing), then a session with notification handoff requests (instruct-type, advance timing).
 
 ## Quick start
 
@@ -46,15 +52,17 @@ make more mistakes than Claude; the scenario controller still guarantees every h
 * **Right:** the receipts, the expense report being filled in, and the travel policy.
 * When the agent needs help, it pauses and shows a handoff request. The participant responds, and the agent carries on with their decision.
 
-## Design conditions (Table 2 in the report)
+## Design conditions
 
 | Factor | Levels |
 |---|---|
 | Information type | `inform` (generic "I need your help"), `instruct` (what to do), `explain` (what is wrong and why) |
 | Timing | `immediate` (at the problem step), `advance` (one step earlier: when the receipt is read, or at report review) |
-| Modality | `banner` (in-page banner, silent), `notification` (system notification + tone + corner toast) |
+| Modality | `banner` (in-page banner, silent), `notification` (system notification + tone + corner alert) |
 
-## Planted scenarios (Table 4 in the report)
+## Planted scenarios
+
+Shown for receipt set A. Sets B–F have the same structure with different merchants and amounts.
 
 | Scenario | Receipt | Correct answer |
 |---|---|---|
@@ -82,20 +90,19 @@ the setup box, or from `/api/export/handoffs.csv`. One row per handoff:
 | `time_to_open_s` | on-screen to the person opening the request |
 | `time_to_resolve_s` | on-screen to the person's final answer (response time) |
 
-The `events` table holds the full trace (every tool call, model response, and handoff event),
+The `events` table holds the full trace (every tool call, model response and handoff event),
 and the `secondary` table holds the arithmetic answers.
 
 ## Reliability check
 
 ```bash
-python tools/run_reliability.py                     # scripted agent, all 12 conditions
+python tools/run_reliability.py                                # scripted agent, all 12 conditions
 python tools/run_reliability.py --backend claude --repeats 3   # Claude (uses API credits)
 python tools/run_reliability.py --backend local --repeats 3    # free local model via Ollama
 ```
 
 It runs every condition with a simulated person and reports, per scenario, whether the handoff
 fired exactly once, at its planned point, and whether the final report came out correct.
-These are the numbers for Section 4.2 of the report.
 
 ## Running the study
 
@@ -105,19 +112,21 @@ python tools/make_schedule.py --participants 24      # counterbalanced schedule.
 python tools/analyze.py data/testbed.db              # measures_by_handoff.csv + measures_by_condition.csv
 ```
 
-Recommended design: information type (3) x timing (2) within subjects, six blocks per person,
-each block with its own receipt set (A-F); modality between subjects. In the setup box, enter the
+Recommended design: information type (3) × timing (2) within subjects, six blocks per person,
+each block with its own receipt set (A–F); modality between subjects. In the setup box, enter the
 participant ID, block number, condition and receipt set from `schedule.csv` for each block.
 
-## Layout
+Running anyone other than yourself and recording their data is human-subjects research.
+Confirm IRB coverage before running participants.
+
+## Project layout
 
 ```
-app/scenarios.py   seed data and the five planted problems
+app/scenarios.py   seed data, receipt sets A–F and the five planted problems
 app/handoff.py     builds each handoff message from the design condition
-app/controller.py  scenario controller + the agent's tools
-app/agent.py       Claude tool-calling loop (no framework) and the scripted agent
+app/controller.py  scenario controller and the agent's tools
+app/agent.py       tool-calling loops for Claude and local models, and the scripted agent
 app/main.py        FastAPI server and API
-app/static/        participant UI
+app/static/        participant interface
 tools/             reliability test, schedule generator, analysis, sample size
 ```
-
