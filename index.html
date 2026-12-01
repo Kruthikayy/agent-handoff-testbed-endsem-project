@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Assistant</title>
+<style>
+  :root { --ink:#1d2330; --muted:#667085; --line:#e4e7ec; --bg:#f6f7f9; --card:#fff; --accent:#2f5bd3; --warn:#b54708; --warnbg:#fff6e5; --ok:#067647; --bad:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  header .meta { color:var(--muted); font-size:12px; }
+  main { display:grid; grid-template-columns: 1fr 1.35fr; gap:16px; padding:16px 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; background:#eef2ff; color:var(--accent); }
+  .pill.ok { background:#ecfdf3; color:var(--ok); } .pill.bad { background:#fef3f2; color:var(--bad); } .pill.wait { background:var(--warnbg); color:var(--warn); }
+  .task { text-align:center; padding:28px 12px; }
+  .task .problem { font-size:44px; font-weight:600; letter-spacing:.02em; font-variant-numeric: tabular-nums; }
+  .task input { font-size:24px; width:140px; text-align:center; padding:8px; margin-top:14px; border:1px solid var(--line); border-radius:8px; }
+  .task .score { color:var(--muted); margin-top:12px; }
+  .stack > * + * { margin-top:16px; }
+  .feed { max-height:180px; overflow:auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--muted); }
+  .feed div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #banner { display:none; position:sticky; top:0; z-index:10; background:var(--warnbg); border-bottom:2px solid #f79009; padding:12px 20px; }
+  #banner .row { display:flex; gap:16px; align-items:center; justify-content:space-between; }
+  #banner strong { color:var(--warn); }
+  #toast { display:none; position:fixed; right:20px; bottom:20px; z-index:20; background:var(--ink); color:#fff; padding:12px 16px; border-radius:10px; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.2); }
+  .overlay { display:none; position:fixed; inset:0; background:rgba(16,24,40,.45); z-index:30; align-items:center; justify-content:center; }
+  .overlay.show { display:flex; }
+  .dialog { background:var(--card); border-radius:12px; padding:20px 22px; width:min(520px, 92vw); }
+  .dialog h3 { margin:0 0 8px; font-size:16px; }
+  .dialog p { margin:0 0 14px; }
+  .choices { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .choices button.sel { border-color:var(--accent); background:#eef2ff; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  select, .dialog input[type=text], .dialog input[type=number] { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+  .policy { font-size:12px; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="banner"><div class="row"><div><strong id="bTitle"></strong><div id="bMsg"></div></div><button class="primary" id="bBtn">Respond</button></div></div>
+<header><h1>Expense Assistant</h1><div class="meta" id="meta">No session</div></header>
+
+<main>
+  <section class="stack">
+    <div class="card task">
+      <h2>Your task</h2>
+      <div class="problem" id="prob">–</div>
+      <form id="taskForm"><input id="ans" inputmode="numeric" autocomplete="off" placeholder="Answer"></form>
+      <div class="score" id="score">Solve as many as you can. Press Enter to submit.</div>
+    </div>
+    <div class="card"><h2>Agent activity</h2><div class="feed" id="feed"></div></div>
+  </section>
+  <section class="stack">
+    <div class="card"><h2>Receipts</h2>
+      <table><thead><tr><th>ID</th><th>Receipt no.</th><th>Merchant</th><th>Date</th><th class="num">Receipt</th><th class="num">Card charge</th><th>Category</th></tr></thead><tbody id="receipts"></tbody></table>
+      <div class="policy">Policy: reimburse the itemized receipt amount. Meal limit $75 unless pre-approved. Every expense needs a category.</div>
+    </div>
+    <div class="card"><h2>Expense report <span id="repStatus" class="pill">draft</span></h2>
+      <table><thead><tr><th>#</th><th>Receipt</th><th>Merchant</th><th class="num">Amount</th><th>Category</th><th>Note</th></tr></thead><tbody id="expenses"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<div id="toast">Agent needs your input · click to respond</div>
+
+<div class="overlay" id="respond"><div class="dialog">
+  <h3 id="rTitle"></h3><p id="rMsg"></p>
+  <div class="choices" id="rChoices"></div>
+  <div id="rNumWrap" style="display:none"><label>Amount ($)</label><input type="number" step="0.01" id="rNum"></div>
+  <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px"><button id="rLater">Look at receipts first</button><button class="primary" id="rSubmit">Confirm</button></div>
+</div></div>
+
+<div class="overlay show" id="setup"><div class="dialog">
+  <h3>Start a session</h3>
+  <p class="hint" style="margin:0">Researcher setup. The participant sees only the task and the expense assistant.</p>
+  <div class="grid2">
+    <div><label>Participant ID</label><input type="text" id="sPid" value="P01"></div>
+    <div><label>Agent backend</label><select id="sBackend"></select></div>
+    <div><label>Information type</label><select id="sInfo"></select></div>
+    <div><label>Timing</label><select id="sTiming"></select></div>
+    <div><label>Modality</label><select id="sMod"></select></div>
+    <div><label>Model (Claude/local backend)</label><input type="text" id="sModel" placeholder="claude-sonnet-5-5"></div>
+    <div><label>Receipt set</label><select id="sSet"></select></div>
+    <div><label>Block</label><input type="text" id="sBlock" placeholder="1"></div>
+  </div>
+  <div class="hint" id="keyHint"></div>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px">
+    <a href="/api/export/handoffs.csv" class="hint">Download handoff log (CSV)</a>
+    <button class="primary" id="sStart">Start</button>
+  </div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let SID = null, CFG = null, current = null, choice = null, shownSent = new Set(), notified = new Set();
+const money = v => v == null ? "" : "$" + Number(v).toFixed(2);
+const post = (u, b) => fetch(u, {method:"POST", headers:{"Content-Type":"application/json"}, body: b ? JSON.stringify(b) : null}).then(r => r.json());
+
+// ---------- setup ----------
+fetch("/api/options").then(r => r.json()).then(o => {
+  const fill = (el, xs) => el.innerHTML = xs.map(x => `<option>${x}</option>`).join("");
+  fill($("sBackend"), o.backends); fill($("sInfo"), o.info_types); fill($("sTiming"), o.timings); fill($("sMod"), o.modalities); fill($("sSet"), o.receipt_sets);
+  $("sInfo").value = "explain";
+  $("keyHint").textContent = o.api_key_set ? "ANTHROPIC_API_KEY detected: the claude backend is available."
+                                           : "No ANTHROPIC_API_KEY set: use the scripted backend, or set the key and restart the server.";
+});
+$("sStart").onclick = async () => {
+  if ($("sMod").value === "notification" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission();
+  const body = {participant:$("sPid").value, backend:$("sBackend").value, info_type:$("sInfo").value, timing:$("sTiming").value, modality:$("sMod").value};
+  if ($("sModel").value.trim()) body.model = $("sModel").value.trim();
+  body.receipt_set = $("sSet").value; if ($("sBlock").value.trim()) body.block = parseInt($("sBlock").value);
+  const r = await post("/api/sessions", body);
+  SID = r.session_id; $("setup").classList.remove("show"); newProblem(); poll();
+};
+
+// ---------- secondary task ----------
+let prob = null, right = 0, total = 0;
+function newProblem() { const a = 10 + Math.floor(Math.random()*89), b = 10 + Math.floor(Math.random()*89); prob = `${a}+${b}`; $("prob").textContent = `${a} + ${b}`; $("ans").value = ""; $("ans").focus(); }
+$("taskForm").onsubmit = async e => { e.preventDefault(); if (!SID || !$("ans").value.trim()) return;
+  const r = await post(`/api/sessions/${SID}/secondary`, {problem: prob, answer: $("ans").value}); total++; if (r.correct) right++;
+  $("score").textContent = `${right} correct of ${total}`; newProblem(); };
+
+// ---------- handoff presentation ----------
+function beep() { try { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(.2, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .4); o.start(); o.stop(c.currentTime + .4); } catch (e) {} }
+function present(h) {
+  current = h;
+  if (!shownSent.has(h.id)) { shownSent.add(h.id); post(`/api/handoffs/${h.id}/shown`); }
+  if (h.modality === "banner") { $("bTitle").textContent = h.title; $("bMsg").textContent = h.message; $("banner").style.display = "block"; }
+  else {
+    $("toast").style.display = "block";
+    if (!notified.has(h.id)) { notified.add(h.id); beep();
+      if ("Notification" in window && Notification.permission === "granted") { const n = new Notification(h.title, {body: h.message}); n.onclick = () => { window.focus(); openResponse(); }; } }
+  }
+}
+function clearPresent() { $("banner").style.display = "none"; $("toast").style.display = "none"; $("respond").classList.remove("show"); current = null; }
+function openResponse() {
+  if (!current) return; const h = current; post(`/api/handoffs/${h.id}/opened`);
+  $("rTitle").textContent = h.title; $("rMsg").textContent = h.message; choice = null;
+  $("rChoices").innerHTML = ""; $("rNumWrap").style.display = h.input_kind === "number" ? "block" : "none"; $("rNum").value = "";
+  (h.options || []).forEach(o => { const b = document.createElement("button"); b.textContent = o;
+    b.onclick = () => { choice = o; [...$("rChoices").children].forEach(x => x.classList.toggle("sel", x === b)); }; $("rChoices").appendChild(b); });
+  $("respond").classList.add("show");
+}
+$("bBtn").onclick = openResponse; $("toast").onclick = openResponse;
+$("rLater").onclick = () => $("respond").classList.remove("show");
+$("rSubmit").onclick = async () => {
+  if (!current) return; const answer = current.input_kind === "number" ? $("rNum").value : choice; if (!answer) return;
+  await post(`/api/handoffs/${current.id}/resolve`, {answer}); clearPresent(); $("ans").focus();
+};
+
+// ---------- state polling ----------
+function render(s) {
+  const c = s.session.config;
+  $("meta").textContent = `Session ${s.session.id} · ${c.participant} · ${s.session.status}${s.session.error ? " · " + s.session.error : ""}`;
+  $("receipts").innerHTML = s.receipts.map(r => `<tr><td>${r.id}</td><td>${r.receipt_no}</td><td>${r.merchant}</td><td>${r.date}</td>
+     <td class="num">${money(r.amount)}</td><td class="num">${money(r.card_amount)}</td><td>${r.category || "—"}</td></tr>`).join("");
+  $("expenses").innerHTML = s.expenses.map(e => `<tr><td>${e.id}</td><td>${e.receipt_id}</td><td>${e.merchant}</td><td class="num">${money(e.amount)}</td><td>${e.category}</td><td>${e.note || ""}</td></tr>`).join("")
+     || `<tr><td colspan="6" class="hint">No expenses yet</td></tr>`;
+  const st = s.report.status; $("repStatus").textContent = st; $("repStatus").className = "pill " + (st === "submitted" ? "ok" : st === "cancelled" ? "bad" : "");
+  $("feed").innerHTML = s.feed.map(f => { const t = new Date(f.ts * 1000).toLocaleTimeString();
+     if (f.kind === "tool_call") return `<div>${t} → ${f.detail.tool}(${Object.values(f.detail.args || {}).join(", ")})</div>`;
+     if (f.kind === "handoff_triggered") return `<div>${t} ⏸ paused, waiting for you</div>`;
+     return `<div>${t} ■ session ${f.detail.status}</div>`; }).join("");
+  if (s.pending) { if (!current || current.id !== s.pending.id) present(s.pending); } else if (current) clearPresent();
+}
+async function poll() { if (!SID) return; try { render(await fetch(`/api/sessions/${SID}/state`).then(r => r.json())); } catch (e) {} setTimeout(poll, 400); }
+</script>
+</body>
+</html>
